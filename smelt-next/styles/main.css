@@ -2756,6 +2756,47 @@ body {
     0 0 0 1px var(--btn-border);
 }
 
+.hw-btn[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 38, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  color: #f8fafc;
+  font-family: var(--font-ui);
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+  z-index: 30;
+}
+
+.hw-btn.btn-a[data-tooltip]::after {
+  left: auto;
+  right: -4px;
+  transform: translateY(4px);
+}
+
+.hw-btn[data-tooltip]:hover::after,
+.hw-btn[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.hw-btn.btn-a[data-tooltip]:hover::after,
+.hw-btn.btn-a[data-tooltip]:focus-visible::after {
+  transform: translateY(0);
+}
+
 .power-btn-unit {
   display: flex;
   flex-direction: row;
