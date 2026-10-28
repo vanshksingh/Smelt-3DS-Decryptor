@@ -174,7 +174,7 @@ export class QueueView {
 
     el.querySelector('.btn-download')?.addEventListener('click', () => {
       if (item.resultBlob && item.finalFilename) {
-        this.bus.emit('request:download', { blob: item.resultBlob, filename: item.finalFilename });
+        this.bus.emit('request:download', { blob: item.resultBlob, filename: item.finalFilename, userInitiated: true });
       }
     });
 
