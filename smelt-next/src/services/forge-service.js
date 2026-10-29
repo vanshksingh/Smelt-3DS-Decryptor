@@ -9,6 +9,7 @@ export class ForgeService {
     this.queue = queueStore;
     this.worker = null;
     this.isProcessingBatch = false;
+    this.activeRequests = new Set();
     this.initWorker();
     this.loadBundledSeedDB();
   }
@@ -37,10 +38,39 @@ export class ForgeService {
       this.worker = new Worker(new URL('../workers/decrypt.worker.js', import.meta.url), { type: 'module' });
       this.worker.onmessage = (e) => this.handleWorkerMessage(e.data);
       this.worker.onerror = (err) => {
-        this.bus.emit('log', { level: LOG_LEVEL.ERROR, text: `Worker thread error: ${err.message}` });
+        this.handleFatalWorkerError(err?.message || 'Worker thread crashed');
+      };
+      this.worker.onmessageerror = () => {
+        this.handleFatalWorkerError('Worker message serialization failed');
       };
     } catch (err) {
-      this.bus.emit('log', { level: LOG_LEVEL.ERROR, text: `Failed to initialize Web Worker: ${err.message}` });
+      this.handleFatalWorkerError(`Failed to initialize Web Worker: ${err.message}`);
+    }
+  }
+
+  handleFatalWorkerError(reason) {
+    if (this.worker) {
+      try {
+        this.worker.terminate();
+      } catch {
+        // Ignore terminate errors
+      }
+      this.worker = null;
+    }
+
+    for (const fileId of this.activeRequests) {
+      this.queue.updateItem(fileId, {
+        status: ROM_STATUS.ERROR,
+        errorMessage: reason
+      });
+    }
+    this.activeRequests.clear();
+
+    this.bus.emit('log', { level: LOG_LEVEL.ERROR, text: `Worker thread error: ${reason}` });
+
+    if (this.isProcessingBatch) {
+      this.isProcessingBatch = false;
+      this.bus.emit('batch:completed');
     }
   }
 
@@ -53,6 +83,7 @@ export class ForgeService {
         break;
 
       case 'ANALYSIS_COMPLETE':
+        this.activeRequests.delete(fileId);
         if (analysis?.status === 'invalid') {
           this.queue.updateItem(fileId, {
             analysis,
@@ -101,6 +132,7 @@ export class ForgeService {
         break;
 
       case 'PROCESS_COMPLETE':
+        this.activeRequests.delete(fileId);
         this.queue.updateItem(fileId, {
           status: ROM_STATUS.COMPLETED,
           progress: 100,
@@ -112,6 +144,7 @@ export class ForgeService {
         break;
 
       case 'PROCESS_ERROR':
+        this.activeRequests.delete(fileId);
         this.queue.updateItem(fileId, {
           status: ROM_STATUS.ERROR,
           errorMessage: error
@@ -124,6 +157,8 @@ export class ForgeService {
 
   analyzeROM(item) {
     if (!this.worker) this.initWorker();
+    if (!this.worker) return;
+    this.activeRequests.add(item.id);
     this.queue.updateItem(item.id, { status: ROM_STATUS.ANALYZING });
 
     this.worker.postMessage({
@@ -164,7 +199,9 @@ export class ForgeService {
     if (!item || !item.file) return;
 
     if (!this.worker) this.initWorker();
+    if (!this.worker) return;
 
+    this.activeRequests.add(id);
     this.queue.updateItem(id, {
       status: ROM_STATUS.FORGING,
       progress: 0,
