@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en" data-shell="aqua-blue" data-bg="eshop-mint" data-ui-theme="daylight-clean">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smelt-Next — 3DS ROM Forge</title>
+  <meta name="description" content="High-performance, client-side 3DS ROM decryptor and forge. 100% private, zero uploads.">
+  <meta name="theme-color" content="#3a3d44">
+  <link rel="icon" type="image/png" href="assets/app-icon.png">
+  <link rel="manifest" href="manifest.json?v=20261202_03">
+  <link rel="stylesheet" href="styles/main.css?v=20261202_16">
+</head>
+<body>
+  <!-- Ambient Desktop Background -->
+  <div class="studio-floor" aria-hidden="true"></div>
+  <div class="ambient-glow" aria-hidden="true"></div>
+
+  <!-- Main Console Stage (position: relative context for cartridge animation) -->
+  <main class="console-stage">
+
+    <!-- ============================================================ -->
+    <!-- CARTRIDGE INSERTION ANIMATION (outside chassis for z-index)  -->
+    <!-- ============================================================ -->
+    <div id="cartridge-anim" class="cartridge-insert-anim" aria-hidden="true">
+      <div class="cartridge-body">
+        <div class="cartridge-notch"></div>
+        <div class="cartridge-label-sticker">
+          <img src="assets/app-icon.png" alt="" class="cartridge-sticker-img">
+        </div>
+        <div class="cartridge-contacts"></div>
+      </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- NEW 3DS XL HARDWARE CHASSIS                                  -->
+    <!-- ============================================================ -->
+    <div class="n3ds-chassis">
+
+      <section class="lid lid-top" aria-label="Top screen">
+        <span class="lid-bumper tl" aria-hidden="true"></span>
+        <span class="lid-bumper tr" aria-hidden="true"></span>
+
+        <div class="edge-slider vol-slider" title="Volume">
+          <span class="edge-label">VOL.</span>
+          <div class="edge-track"><i class="edge-thumb"></i></div>
+          <span class="edge-label muted">OFF</span>
+        </div>
+
+        <div class="edge-slider depth-slider" title="3D Depth">
+          <b class="depth-led"></b>
+          <div class="depth-track-wrap">
+            <span class="depth-wedge"></span>
+            <div class="edge-track"><i class="edge-thumb high"></i></div>
+          </div>
+          <span class="edge-label muted">OFF</span>
+        </div>
+
+        <div class="top-glass">
+          <div class="inner-cams" aria-hidden="true">
+            <span class="cam-dot main" title="Inner camera"></span>
+          </div>
+
+          <div class="speaker-plus left" aria-hidden="true">
+            <span></span><span class="on"></span><span></span>
+            <span class="on"></span><span class="on"></span><span class="on"></span>
+            <span></span><span class="on"></span><span></span>
+          </div>
+
+          <div class="screen-wrapper top-screen-wrapper">
+            <div class="screen top-screen" id="screen-top">
+              <div id="top-boot-overlay" class="screen-boot-overlay active instant" aria-hidden="true">
+                <div class="boot-halo"></div>
+                <div class="boot-emblem">
+                  <img src="assets/app-icon.png" alt="" class="boot-icon">
+                  <span class="boot-wordmark">SMELT<span class="boot-accent">-NEXT</span></span>
+                  <span class="boot-sub">IN-BROWSER 3DS ROM FORGE</span>
+                  <div class="boot-progress"><span class="boot-progress-fill"></span></div>
+                  <span id="top-boot-stage" class="boot-stage">STANDBY · AWAITING EULA</span>
+                </div>
+              </div>
+
+              <div class="top-screen-content">
+
+                <header class="sys-top-bar">
+                  <div class="sys-bar-left">
+                    <a class="sys-brand-mark" href="https://github.com/vanshksingh/Smelt-3DS-Decryptor" target="_blank" rel="noopener noreferrer">
+                      <img src="assets/app-icon.png" alt="" class="sys-brand-logo">
+                      <span>Smelt-Next</span>
+                    </a>
+                    <span class="sys-stat-pill">
+                      <span class="wifi-icon" aria-label="WiFi">
+                        <span class="wifi-bar b1"></span>
+                        <span class="wifi-bar b2"></span>
+                        <span class="wifi-bar b3"></span>
+                        <span class="wifi-bar b4"></span>
+                      </span>
+                    </span>
+                  </div>
+                  <div class="sys-bar-center">
+                    <span class="sys-metric-chip">
+                      <span class="sys-label">SPD</span>
+                      <span id="hud-speed" class="sys-val">0.0 MB/s</span>
+                    </span>
+                    <span class="sys-metric-chip">
+                      <span class="sys-label">ETA</span>
+                      <span id="hud-eta" class="sys-val">Ready</span>
+                    </span>
+                    <span class="sys-metric-chip sys-metric-hide-sm">
+                      <span class="sys-label">CPU</span>
+                      <span id="hud-threads" class="sys-val">—</span>
+                    </span>
+                  </div>
+                  <div class="sys-bar-right">
+                    <span class="sys-metric-chip">
+                      <span class="sys-label">OUT</span>
+                      <span id="hud-steps" class="sys-val">0 MB</span>
+                    </span>
+                    <span class="sys-clock" id="sys-clock">--:--</span>
+                    <span class="sys-battery" title="Battery 100%">
+                      <span class="battery-body"><span class="battery-fill"></span></span>
+                    </span>
+                  </div>
+                </header>
+
+                <!-- VIEW 1: Dropzone -->
+                <div id="view-dropzone" class="view-layer active">
+                  <section id="dropzone" class="dropzone-area" aria-label="ROM Ingestion Drop Zone">
+                    <div class="dropzone-inner">
+
+                      <div class="cartridge-mockup-icon" aria-hidden="true">
+                        <svg width="68" height="73" viewBox="0 0 56 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <path d="M4 8C4 4.68629 6.68629 2 10 2H42L52 10V52C52 55.3137 49.3137 58 46 58H10C6.68629 58 4 55.3137 4 52V8Z" fill="#cbd5e1" stroke="#64748b" stroke-width="2"/>
+                          <path d="M7 6H40L49 13V51C49 53 47 55 45 55H11C9 55 7 53 7 51V6Z" fill="#e2e8f0"/>
+                          <defs>
+                            <clipPath id="label-clip">
+                              <rect x="10" y="15" width="36" height="32" rx="3"/>
+                            </clipPath>
+                          </defs>
+                          <image x="10" y="15" width="36" height="32" href="assets/app-icon.png" preserveAspectRatio="xMidYMid slice" clip-path="url(#label-clip)"/>
+                          <path d="M25 51L28 48L31 51" stroke="#64748b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                      </div>
+
+                      <h1 class="dropzone-headline">Insert Game Card</h1>
+                      <p class="dropzone-sub">
+                        Drop <strong class="code-tag">.3DS</strong>, <strong class="code-tag">.CCI</strong>,
+                        <strong class="code-tag">.CIA</strong>, or <strong class="code-tag">.CXI</strong> files to inspect & forge
+                      </p>
+
+                      <button id="btn-load-cards" type="button" class="btn-primary-pill primary">
+                        <span class="btn-gloss"></span>
+                        Load Game Cards
+                      </button>
+                      <input type="file" id="file-input" multiple hidden>
+
+                      <p class="hardware-spec-badge">
+                        Client-Side WebCrypto · 100% Private (Zero Uploads)
+                      </p>
+                    </div>
+                  </section>
+                </div>
+
+                <!-- VIEW 2: Active Queue -->
+                <div id="view-queue" class="view-layer">
+                  <div class="queue-panel">
+                    <div class="queue-panel-header">
+                      <div class="queue-toolbar-row">
+                        <div class="queue-toolbar-left">
+                          <h2 class="panel-title">ROM Queue</h2>
+                          <span class="queue-hint">Drop cards here anytime</span>
+                        </div>
+                        <div class="queue-toolbar-actions">
+                          <button id="btn-forge-all" type="button" class="btn-forge-all" disabled>
+                            <span class="btn-forge-glow"></span>
+                            Forge All
+                          </button>
+                          <button id="btn-add-roms" type="button" class="btn-micro btn-add-roms" title="Add more ROMs">+ Add</button>
+                          <input type="file" id="queue-file-input" multiple hidden>
+                          <button id="btn-eject-top" type="button" class="btn-micro" title="Return to card slot">Eject</button>
+                        </div>
+                      </div>
+                      <div class="queue-toolbar-row queue-toolbar-options">
+                        <label class="select-label" for="select-format">Output</label>
+                        <select id="select-format" class="select-console">
+                          <option value="same" selected>Keep original</option>
+                          <option value="3ds">.3DS</option>
+                          <option value="cci">.CCI</option>
+                        </select>
+                        <label class="checkbox-console">
+                          <input type="checkbox" id="check-auto-download" checked>
+                          <span>Auto-save when done</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <div id="empty-queue" class="queue-empty-state">
+                      <p>No ROMs queued — insert a game card or click + Add ROMs.</p>
+                    </div>
+                    <div id="queue-list" class="queue-container" role="list"></div>
+                  </div>
+                </div>
+
+              </div><!-- /top-screen-content -->
+            </div><!-- /top-screen -->
+          </div><!-- /top-screen-wrapper -->
+
+          <div class="speaker-plus right" aria-hidden="true">
+            <span></span><span class="on"></span><span></span>
+            <span class="on"></span><span class="on"></span><span class="on"></span>
+            <span></span><span class="on"></span><span></span>
+          </div>
+        </div>
+      </section>
+
+      <div class="n3ds-hinge" aria-hidden="true">
+        <span class="hinge-shoulder left"></span>
+        <span class="hinge-seam"></span>
+        <div class="hinge-barrel">
+          <span class="hinge-groove"></span>
+        </div>
+        <span class="hinge-seam"></span>
+        <div class="hinge-shoulder right">
+          <span class="hinge-led" title="Notification"></span>
+        </div>
+      </div>
+
+      <section class="lid lid-bottom" aria-label="Touch screen and controls">
+        <div class="controls-left" aria-label="Left controls">
+          <div class="circle-pad" title="Circle Pad">
+            <div class="circle-pad-disc"></div>
+          </div>
+          <div class="d-pad-unit" title="D-Pad">
+            <div class="d-pad-well">
+              <svg class="d-pad-svg" viewBox="0 0 80 80" aria-hidden="true">
+                <defs>
+                  <linearGradient id="dpadFace" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" style="stop-color: var(--dpad-hi, #22b7d4)"/>
+                    <stop offset="55%" style="stop-color: var(--dpad-mid, #008ba6)"/>
+                    <stop offset="100%" style="stop-color: var(--dpad-lo, #00687d)"/>
+                  </linearGradient>
+                  <radialGradient id="dpadDish" cx="50%" cy="48%" r="48%">
+                    <stop offset="0%" style="stop-color: var(--dpad-dish, #005668); stop-opacity: 0.45"/>
+                    <stop offset="100%" style="stop-color: var(--dpad-dish, #005668); stop-opacity: 0"/>
+                  </radialGradient>
+                </defs>
+                <!-- Recessed cross well -->
+                <path d="M26 4h28v22h22v28H54v22H26V54H4V26h22V4z" style="fill: var(--dpad-well, #003d4a); stroke: var(--dpad-well-stroke, #002b35);" stroke-width="1.5"/>
+                <!-- Unified molded + cross -->
+                <path class="dpad-cross-shape" d="M28 7h24v21h21v24H52v21H28V52H7V28h21V7z" fill="url(#dpadFace)" style="stroke: var(--dpad-stroke, #004d5e);" stroke-width="1.4" stroke-linejoin="round"/>
+                <!-- Subtle top bevel & center concave dish -->
+                <path d="M29 8.5h22v21h21v21H51v21H29v-21H8.5v-21H29v-21z" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="1"/>
+                <circle cx="40" cy="40" r="10" fill="url(#dpadDish)"/>
+                <!-- Crisp directional embossed ticks -->
+                <line x1="40" y1="13" x2="40" y2="21" style="stroke: var(--dpad-tick, rgba(232,250,255,0.85));" stroke-width="2" stroke-linecap="round"/>
+                <line x1="40" y1="59" x2="40" y2="67" style="stroke: var(--dpad-tick, rgba(232,250,255,0.85));" stroke-width="2" stroke-linecap="round"/>
+                <line x1="13" y1="40" x2="21" y2="40" style="stroke: var(--dpad-tick, rgba(232,250,255,0.85));" stroke-width="2" stroke-linecap="round"/>
+                <line x1="59" y1="40" x2="67" y2="40" style="stroke: var(--dpad-tick, rgba(232,250,255,0.85));" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              <button class="d-pad-btn up" id="dpad-up" aria-label="D-Pad Up" type="button"></button>
+              <button class="d-pad-btn left" id="dpad-left" aria-label="D-Pad Left" type="button"></button>
+              <button class="d-pad-btn right" id="dpad-right" aria-label="D-Pad Right" type="button"></button>
+              <button class="d-pad-btn down" id="dpad-down" aria-label="D-Pad Down" type="button"></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="bottom-bezel-inner">
+          <div class="screen-wrapper bottom-screen-wrapper">
+            <div class="screen bottom-screen" id="screen-bottom">
+              <div class="touch-grid-pattern" aria-hidden="true"></div>
+              <div id="bottom-boot-overlay" class="screen-boot-overlay bottom-boot active" aria-hidden="true">
+                <div class="boot-ring-wrap">
+                  <span class="boot-ring"></span>
+                  <span class="boot-status-text">BOOTING</span>
+                </div>
+              </div>
+
+              <div class="bottom-screen-content">
+                <!-- Touch Nav Bar -->
+                <div class="touch-nav-bar">
+                  <div class="touch-nav-left">
+                    <a class="touch-tab-title" href="https://github.com/vanshksingh/Smelt-3DS-Decryptor" target="_blank" rel="noopener noreferrer">Smelt Console</a>
+                  </div>
+                  <div class="touch-actions-quick">
+                    <button id="btn-touch-clear-log" type="button" class="touch-micro-btn">Clear</button>
+                    <button id="btn-touch-export-log" type="button" class="touch-micro-btn">Export</button>
+                    <button id="btn-touch-start" type="button" class="touch-micro-btn touch-start-btn" title="Start Forging Queue">
+                      <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                      Start
+                    </button>
+                  </div>
+                </div>
+
+                <div class="console-view-panel">
+                  <div class="console-crt-frame">
+                    <div id="console-output" class="console-terminal" role="log" aria-live="polite"></div>
+                    <div class="console-cursor-line" aria-hidden="true"><span class="console-prompt">&gt;</span><span class="console-cursor"></span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sys-buttons-row">
+            <div class="sys-strip" role="group" aria-label="Console Actions">
+              <button class="sys-strip-btn" id="btn-hw-select" type="button" title="Select: Cycle Output Format">Select</button>
+              <button class="sys-strip-btn home-strip-btn" id="btn-hw-home" type="button" title="HOME: Clear ROM Queue" aria-label="HOME: Clear ROM Queue">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20h-5.5v-5h-5v5H4z" fill="currentColor"/></svg>
+                <span>HOME</span>
+              </button>
+              <button class="sys-strip-btn btn-strip-forge" id="btn-hw-start" type="button" title="Forge All Queued ROMs">Forge All</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls-right" aria-label="Right controls">
+          <div class="face-cluster">
+            <div class="abxy-cluster" aria-label="Action buttons">
+              <button class="hw-btn btn-x" id="btn-hw-x" data-tooltip="X · Shell Color" aria-label="X: Shell Color" type="button"><span>X</span></button>
+              <button class="hw-btn btn-y" id="btn-hw-y" data-tooltip="Y · Music" aria-label="Y: Music" type="button"><span>Y</span></button>
+              <button class="hw-btn btn-a" id="btn-hw-a" data-tooltip="A · UI Theme" aria-label="A: UI Theme" type="button"><span>A</span></button>
+              <button class="hw-btn btn-b" id="btn-hw-b" data-tooltip="B · Background" aria-label="B: Background" type="button"><span>B</span></button>
+            </div>
+          </div>
+          <div class="power-btn-unit" aria-label="Power button">
+            <button class="hw-power-btn" id="btn-hw-power" type="button" title="POWER">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8m5.66-4.66a8 8 0 1 1-11.32 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+            </button>
+            <span class="hw-power-label">POWER</span>
+          </div>
+        </div>
+
+        <div class="edge-leds" aria-hidden="true">
+          <div class="mic-mark">
+            <span class="mic-hole"></span>
+            <span>MIC</span>
+          </div>
+          <span class="led-item"><i class="led-pip power"></i></span>
+          <span class="led-item"><i class="led-pip wifi"></i></span>
+        </div>
+      </section>
+    </div>
+  </main><!-- /console-stage -->
+
+  <!-- ROM Inspector Modal -->
+  <div id="inspector-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog frutiger-modal">
+      <button class="modal-close" aria-label="Close Inspector">x</button>
+      <div class="inspector-content"></div>
+    </div>
+  </div>
+
+  <div class="sr-only" aria-hidden="true" hidden>
+    <button id="btn-clear-all" type="button">Clear queue</button>
+    <button id="btn-clear-console" type="button">Clear console</button>
+    <button id="btn-export-console" type="button">Export console</button>
+  </div>
+
+  <!-- EULA Modal (Always shown on startup) -->
+  <div id="eula-overlay" class="eula-overlay" role="dialog" aria-modal="true" aria-labelledby="eula-title">
+    <div class="eula-modal">
+      <div class="eula-header">
+        <a class="eula-brand" href="https://github.com/vanshksingh/Smelt-3DS-Decryptor" target="_blank" rel="noopener noreferrer">
+          <div class="eula-brand-icon-box" aria-hidden="true">
+            <img src="assets/app-icon.png" alt="Smelt-Next Logo" class="eula-brand-icon">
+          </div>
+          <span class="eula-brand-name">Smelt-Next</span>
+        </a>
+        <div class="eula-header-sep" aria-hidden="true"></div>
+        <h2 id="eula-title">END-USER LICENSE AGREEMENT AND TERMS OF SERVICE</h2>
+      </div>
+
+      <div class="eula-content" id="eula-content">
+        <p class="eula-intro">IMPORTANT - READ CAREFULLY: This End-User License Agreement ("EULA") is a legal agreement between you (either an individual or a single entity) and the developer of the Smelt-Next software utility ("Software"). By clicking "Agree &amp; Open" and using the Software, you agree to be bound by the terms of this EULA. If you do not agree to the terms of this EULA, do not use the Software and click "Disagree &amp; Exit".</p>
+
+        <div class="eula-section">
+          <h3>0. DECLARATION OF REALITY AND INTENT</h3>
+          <p>By using Smelt-Next, you acknowledge that this Software is a client-side in-browser WebCrypto and Web Worker utility designed to assist with local file inspection and decryption without uploading files. You agree that if your device runs hot enough to fry eggs, spins up its fans like a commercial airplane preparing for takeoff, or runs low on memory because you queued massive file dumps all at once, that is entirely your issue. You certify that you are using this utility exclusively for personal backups of games you legally purchased and physically own, and you will not hold the developer responsible when your emulators act up because you chose the wrong configuration settings.</p>
+        </div>
+
+        <div class="eula-section">
+          <h3>1. DISCLAIMER OF AFFILIATION AND ENDORSEMENT</h3>
+          <p>This Software is an independent, unofficial utility. The developer of this Software is strictly independent and is NOT affiliated, associated, authorized, endorsed by, or in any way officially connected with the hardware manufacturer or any of its subsidiaries, affiliates, or licensors. All registered trademarks, including but not limited to '3DS', 'CTR', and 'Citra', are the exclusive property of their respective owners. The use of these names is for interoperability and descriptive purposes only and does not imply any association or endorsement.</p>
+        </div>
+
+        <div class="eula-section">
+          <h3>2. STRICT PROHIBITION OF PIRACY AND COPYRIGHT INFRINGEMENT</h3>
+          <p>This Software is designed solely for the purpose of personal data archival, format shifting, and interoperability of legally obtained, physically owned game media.<br><br>
+          (a) You explicitly represent and warrant that any and all files (including ROMs, CIAs, CCIs, CXIs, DLCs, and Updates) processed through this Software have been legally dumped directly from hardware or media that you legally purchased and own.<br>
+          (b) You shall not use this Software to process, decrypt, distribute, or otherwise interact with unauthorized, pirated, or illegally downloaded copyrighted material.<br>
+          (c) The developer strictly condemns software piracy. The developer shall not be held responsible for your actions should you choose to violate international copyright laws.</p>
+        </div>
+
+        <div class="eula-section">
+          <h3>3. THIRD-PARTY COMPONENTS AND LICENSES</h3>
+          <p>This Software draws upon open-source specifications and algorithms provided under their respective open-source licenses (such as the MIT License or GNU General Public License). All processing executes locally inside your browser sandbox, and any applicable open-source licenses govern their respective components.</p>
+        </div>
+
+        <div class="eula-section">
+          <h3>4. IMPOSSIBILITY OF CIA REPACKAGING</h3>
+          <p>The developer expressly declines to offer the ability to output encrypted .cia containers. The mathematical and cryptographic reality is that generating a valid signed CIA container requires first-party RSA Private Keys. Unless you are planning on personally breaking into Kyoto headquarters, bypassing biometric security, and stealing internal signing servers, any re-signed CIA you generate would be universally rejected by standard hardware anyway. Therefore, Smelt-Next outputs decrypted .cci or .3ds formats.</p>
+        </div>
+
+        <div class="eula-section">
+          <h3>5. MIT LICENSE &amp; DISCLAIMER OF WARRANTY</h3>
+          <p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.<br><br>
+          Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
+        </div>
+
+        <div class="eula-section">
+          <h3>6. LIMITATION OF LIABILITY</h3>
+          <p>IN NO EVENT SHALL THE AUTHORS, DEVELOPERS, OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.<br><br>
+          Under no circumstances shall the developer be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; hardware failure; thermal damage to your machine; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this Software, even if advised of the possibility of such damage.</p>
+        </div>
+
+        <div class="eula-section">
+          <h3>7. INDEMNIFICATION</h3>
+          <p>You agree to indemnify, defend, and hold harmless the developer from and against any and all claims, liabilities, damages, losses, costs, expenses, or fees (including reasonable attorneys' fees) that arise from your violation of this EULA or your unauthorized use of the Software. Should your actions attract legal scrutiny or litigation, you assume sole and absolute responsibility.</p>
+        </div>
+
+        <div class="eula-section">
+          <h3>8. SEVERABILITY</h3>
+          <p>If any provision of this EULA is held to be unenforceable or invalid, such provision will be changed and interpreted to accomplish the objectives of such provision to the greatest extent possible under applicable law, and the remaining provisions will continue in full force and effect.</p>
+        </div>
+      </div>
+
+      <div class="eula-divider"></div>
+
+      <label class="eula-checkbox-container" id="eula-checkbox-container" style="opacity: 0.5; pointer-events: none;">
+        <input type="checkbox" id="eula-checkbox" disabled>
+        <span class="eula-checkbox-text">I certify that I have read the terms and agree to be bound by them.</span>
+      </label>
+
+      <div class="eula-footer">
+        <button id="eula-disagree-btn" class="eula-btn-secondary" type="button">Disagree &amp; Exit</button>
+        <button id="eula-agree-btn" class="eula-btn-primary" type="button" disabled>Agree &amp; Open</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/ui/app.js?v=20261202_13"></script>
+</body>
+</html>
