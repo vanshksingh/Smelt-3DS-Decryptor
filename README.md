@@ -1,6 +1,6 @@
 <div align="center">
   <h1>🌋 Smelt-Next</h1>
-  <p><b>A fast, client-side web application for decrypting and patching Nintendo 3DS ROM files — wrapped in a realistic dual-screen handheld console UI.</b></p>
+  <p><b>A fast, client-side web application for decrypting and patching Nintendo 3DS ROM files - wrapped in a realistic dual-screen handheld console UI.</b></p>
 
   [![Launch Smelt-Next](https://img.shields.io/badge/Launch-Smelt--Next%20Live-ff5500?style=for-the-badge)](https://vanshksingh.github.io/Smelt-3DS-Decryptor/)
   [![Web](https://img.shields.io/badge/Platform-Web%20%2F%20PWA-blue?style=for-the-badge)](#)
@@ -9,11 +9,11 @@
 </div>
 
 <p align="center">
-  <b>👉 <a href="https://vanshksingh.github.io/Smelt-3DS-Decryptor/">Open Smelt-Next in your browser</a> — no installation required.</b>
+  <b>👉 <a href="https://vanshksingh.github.io/Smelt-3DS-Decryptor/">Open Smelt-Next in your browser</a> - no installation required.</b>
 </p>
 
 <p align="center">
-  <img src="showcase/smelt-next-showcase.gif" alt="Smelt-Next Showcase — Themes, Console Shells, and Backgrounds" width="960" />
+  <img src="showcase/smelt-next-showcase.gif" alt="Smelt-Next Showcase - Themes, Console Shells, and Backgrounds" width="960" />
 </p>
 
 ---
@@ -33,10 +33,10 @@ Designed to prepare `.3ds`, `.cci`, and `.cia` files for modern emulators (such 
 - **Fast Metadata Header Patching**: Patches the `NoCrypto` flag in milliseconds when a ROM is already decrypted but fails to boot in emulators.
 - **Full Cryptographic Decryption & `.cia` Extraction**: Decrypts encrypted NCCH partitions (including seed-crypto support via bundled `seeddb.bin`) and extracts `.cia` containers into clean, emulator-ready `.cci` / `.3ds` files.
 - **Customizable Dual-Screen Console UI**:
-  - **15 Shell Colors** (`X` button) — Aqua Blue, Cosmo Black, Flame Red, Midnight Purple, Pearl White, Mint Green, Spicy Orange, Cobalt Blue, and more.
-  - **6 UI Themes** (`A` button) — 3 dark themes and 3 light themes, defaulting to **eShop Daylight**.
-  - **5 Studio Backgrounds** (`B` button) — including **eShop Mint**, Galaxy, Sunset, and Studio grids.
-  - **Synthesized Web Audio BGM** (`Y` button) — built-in procedural music player (`music-service.js`), plus `Power`, `Home`, and D-Pad controls.
+  - **15 Shell Colors** (`X` button) - Aqua Blue, Cosmo Black, Flame Red, Midnight Purple, Pearl White, Mint Green, Spicy Orange, Cobalt Blue, and more.
+  - **6 UI Themes** (`A` button) - 3 dark themes and 3 light themes, defaulting to **eShop Daylight**.
+  - **5 Studio Backgrounds** (`B` button) - including **eShop Mint**, Galaxy, Sunset, and Studio grids.
+  - **Synthesized Web Audio BGM** (`Y` button) - built-in procedural music player (`music-service.js`), plus `Power`, `Home`, and D-Pad controls.
 - **Batch Queue & Stream/ZIP Downloads**: Drag and drop multiple ROMs, monitor real-time console logs and LED indicators, and download processed ROMs individually or in batch.
 
 ---
@@ -44,7 +44,7 @@ Designed to prepare `.3ds`, `.cci`, and `.cia` files for modern emulators (such 
 ## Launch / Running Locally
 
 ### Live Web App (GitHub Pages)
-Use **Smelt-Next** directly in your browser at **[https://vanshksingh.github.io/Smelt-3DS-Decryptor/](https://vanshksingh.github.io/Smelt-3DS-Decryptor/)** — all decryption and header patching runs 100% locally in your browser with zero uploads.
+Use **Smelt-Next** directly in your browser at **[https://vanshksingh.github.io/Smelt-3DS-Decryptor/](https://vanshksingh.github.io/Smelt-3DS-Decryptor/)** - all decryption and header patching runs 100% locally in your browser with zero uploads.
 
 ### Running Locally
 Because Smelt-Next uses ES modules and Web Workers, serve `smelt-next/` over HTTP rather than opening `index.html` via `file://`:
@@ -96,7 +96,7 @@ Download the compiled macOS releases from the [**Releases Page**](https://github
 #### macOS Gatekeeper Warning
 Because the legacy app is not signed through an Apple Developer account, macOS Gatekeeper may show an **"unidentified developer"** warning:
 
-1. Double-click `Smelt.app` — macOS will show a warning popup saying the app cannot be opened.
+1. Double-click `Smelt.app` - macOS will show a warning popup saying the app cannot be opened.
 2. Click **OK** or **Cancel** to close the popup.
 3. Open **System Settings** → **Privacy & Security**.
 4. Scroll down to the **Security** section where it says *Smelt was blocked from use because it is not from an identified developer*.
