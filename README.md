@@ -2,10 +2,15 @@
   <h1>🌋 Smelt-Next</h1>
   <p><b>A fast, client-side web application for decrypting and patching Nintendo 3DS ROM files — wrapped in a realistic dual-screen handheld console UI.</b></p>
 
+  [![Launch Smelt-Next](https://img.shields.io/badge/Launch-Smelt--Next%20Live-ff5500?style=for-the-badge)](https://vanshksingh.github.io/Smelt-3DS-Decryptor/)
   [![Web](https://img.shields.io/badge/Platform-Web%20%2F%20PWA-blue?style=for-the-badge)](#)
   [![Client-Side](https://img.shields.io/badge/Processing-100%25%20Client--Side-success?style=for-the-badge)](#)
   [![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](#)
 </div>
+
+<p align="center">
+  <b>👉 <a href="https://vanshksingh.github.io/Smelt-3DS-Decryptor/">Open Smelt-Next in your browser</a> — no installation required.</b>
+</p>
 
 <p align="center">
   <img src="showcase/smelt-next-showcase.gif" alt="Smelt-Next Showcase — Themes, Console Shells, and Backgrounds" width="960" />
@@ -36,8 +41,12 @@ Designed to prepare `.3ds`, `.cci`, and `.cia` files for modern emulators (such 
 
 ---
 
-## Running Locally
+## Launch / Running Locally
 
+### Live Web App (GitHub Pages)
+Use **Smelt-Next** directly in your browser at **[https://vanshksingh.github.io/Smelt-3DS-Decryptor/](https://vanshksingh.github.io/Smelt-3DS-Decryptor/)** — all decryption and header patching runs 100% locally in your browser with zero uploads.
+
+### Running Locally
 Because Smelt-Next uses ES modules and Web Workers, serve `smelt-next/` over HTTP rather than opening `index.html` via `file://`:
 
 ```bash
