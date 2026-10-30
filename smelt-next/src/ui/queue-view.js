@@ -128,8 +128,10 @@ export class QueueView {
         stateBadge = '<span class="badge badge-patch">1ms Patch</span>';
       } else if (item.analysis?.analysisState === 'cia') {
         stateBadge = '<span class="badge badge-decrypt">CIA Archive</span>';
-      } else {
+      } else if (item.analysis?.analysisState === 'decrypt') {
         stateBadge = '<span class="badge badge-decrypt">Encrypted</span>';
+      } else {
+        stateBadge = '<span class="badge badge-analyzing">Queued</span>';
       }
     }
 

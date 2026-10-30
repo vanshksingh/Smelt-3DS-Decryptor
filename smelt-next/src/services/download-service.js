@@ -57,8 +57,10 @@ export class DownloadService {
 
     // 1. If manual user click and File System Access API is supported, offer direct stream save
     if (userInitiated && typeof window !== 'undefined' && window.showSaveFilePicker) {
+      let handle = null;
+      let pickerFailed = false;
       try {
-        const handle = await window.showSaveFilePicker({
+        handle = await window.showSaveFilePicker({
           suggestedName: filename,
           types: [
             {
@@ -69,7 +71,16 @@ export class DownloadService {
             }
           ]
         });
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          // User cancelled save dialog
+          return;
+        }
+        pickerFailed = true;
+        console.warn('showSaveFilePicker failed, falling back to direct anchor download:', err);
+      }
 
+      if (handle && !pickerFailed) {
         const writable = await handle.createWritable();
         if (blob.stream && writable.write) {
           await blob.stream().pipeTo(writable);
@@ -83,12 +94,6 @@ export class DownloadService {
           text: `Saved to disk: "${filename}"`
         });
         return;
-      } catch (err) {
-        if (err.name === 'AbortError') {
-          // User cancelled save dialog
-          return;
-        }
-        console.warn('showSaveFilePicker failed, falling back to direct anchor download:', err);
       }
     }
 
@@ -103,8 +108,8 @@ export class DownloadService {
     anchor.click();
 
     this.bus.emit('log', {
-      level: LOG_LEVEL.SUCCESS,
-      text: `Saved: "${filename}" (${(blob.size / (1024 * 1024)).toFixed(1)} MB)`
+      level: LOG_LEVEL.INFO,
+      text: `Download requested: "${filename}" (${(blob.size / (1024 * 1024)).toFixed(1)} MB)`
     });
 
     // Clean up object URL after download has started

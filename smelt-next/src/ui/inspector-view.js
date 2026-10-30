@@ -67,7 +67,7 @@ export class InspectorView {
       <div class="inspector-header">
         <div class="insp-type-badge">${analysis?.isCIA ? 'CIA' : (analysis?.isNCSD ? 'NCSD' : 'NCCH')}</div>
         <div class="header-details">
-          <h2 class="rom-name">${name}</h2>
+          <h2 class="rom-name"></h2>
           <div class="rom-status-row">
             ${statusBadge}
             <span class="size-tag">${displaySize}</span>
@@ -128,6 +128,9 @@ export class InspectorView {
         </div>
       </div>
     `;
+
+    const nameEl = this.content.querySelector('.rom-name');
+    if (nameEl) nameEl.textContent = name;
 
     this.modal.classList.remove('hidden');
   }
