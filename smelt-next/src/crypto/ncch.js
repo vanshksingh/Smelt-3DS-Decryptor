@@ -88,15 +88,26 @@ export class NCCHReader {
     return false;
   }
 
+  static async sha256Matches(buffer, expectedHash) {
+    if (!expectedHash || expectedHash.every((b) => b === 0)) return true;
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer));
+    if (digest.length !== expectedHash.length) return false;
+    for (let i = 0; i < digest.length; i++) {
+      if (digest[i] !== expectedHash[i]) return false;
+    }
+    return true;
+  }
+
   static async ncchSectionsLookPlain(file, ncch, ncchOffset) {
     const fileSize = file.size;
 
     if (ncch.exHeaderSize > 0) {
-      if (ncchOffset + 0x210 > fileSize) return false;
-      const probe = new Uint8Array(
-        await file.slice(ncchOffset + 0x200, ncchOffset + 0x210).arrayBuffer()
-      );
+      const hashLen = Math.min(ncch.exHeaderHashLen || 0x400, 0x400);
+      if (ncchOffset + 0x200 + hashLen > fileSize) return false;
+      const exHdrBuf = await file.slice(ncchOffset + 0x200, ncchOffset + 0x200 + hashLen).arrayBuffer();
+      const probe = new Uint8Array(exHdrBuf, 0, Math.min(16, exHdrBuf.byteLength));
       if (!this.isPrintableBlock(probe)) return false;
+      if (!(await this.sha256Matches(exHdrBuf, ncch.exHeaderHash))) return false;
     }
 
     if (ncch.exeFsSize > 0) {
@@ -106,6 +117,11 @@ export class NCCHReader {
         await file.slice(exeFsStart, exeFsStart + 0x200).arrayBuffer()
       );
       if (!this.isValidExeFSHeader(probe)) return false;
+      if (ncch.exeFsHashRegionSize > 0) {
+        if (exeFsStart + ncch.exeFsHashRegionSize > fileSize) return false;
+        const hashBuf = await file.slice(exeFsStart, exeFsStart + ncch.exeFsHashRegionSize).arrayBuffer();
+        if (!(await this.sha256Matches(hashBuf, ncch.exeFsSuperblockHash))) return false;
+      }
     }
 
     if (ncch.romFsSize > 0) {
@@ -115,6 +131,11 @@ export class NCCHReader {
         await file.slice(romFsStart, romFsStart + 4).arrayBuffer()
       );
       if (!this.isValidRomFSMagic(probe)) return false;
+      if (ncch.romFsHashRegionSize > 0) {
+        if (romFsStart + ncch.romFsHashRegionSize > fileSize) return false;
+        const hashBuf = await file.slice(romFsStart, romFsStart + ncch.romFsHashRegionSize).arrayBuffer();
+        if (!(await this.sha256Matches(hashBuf, ncch.romFsSuperblockHash))) return false;
+      }
     }
 
     return true;
@@ -149,8 +170,10 @@ export class NCCHReader {
     const exHeaderSize = exHeaderSizeField > 0 ? 0x800 : 0;
     const exeFsOffset = this.readUInt32LE(view, 0x1a0) * mediaUnit;
     const exeFsSize = this.readUInt32LE(view, 0x1a4) * mediaUnit;
+    const exeFsHashRegionSize = this.readUInt32LE(view, 0x1a8) * mediaUnit;
     const romFsOffset = this.readUInt32LE(view, 0x1b0) * mediaUnit;
     const romFsSize = this.readUInt32LE(view, 0x1b4) * mediaUnit;
+    const romFsHashRegionSize = this.readUInt32LE(view, 0x1b8) * mediaUnit;
 
     return {
       containerOffset,
@@ -165,10 +188,16 @@ export class NCCHReader {
       ...parsed,
       exHeaderOffset: 0x200,
       exHeaderSize,
+      exHeaderHashLen: exHeaderSizeField,
+      exHeaderHash: headerBytes.slice(0x160, 0x180),
       exeFsOffset,
       exeFsSize,
+      exeFsHashRegionSize,
+      exeFsSuperblockHash: headerBytes.slice(0x1c0, 0x1e0),
       romFsOffset,
-      romFsSize
+      romFsSize,
+      romFsHashRegionSize,
+      romFsSuperblockHash: headerBytes.slice(0x1e0, 0x200)
     };
   }
 
@@ -373,17 +402,23 @@ export class NCCHReader {
     return AESEngine.importAESCTRKey(KeyManager.generateNormalKey(keyX, keyY));
   }
 
-  static async decryptSectionChunked(file, offset, length, cryptoKey, baseCounter, onBytes) {
+  static async decryptSectionChunked(file, offset, length, cryptoKey, baseCounter, onBytes, intraBlockOffset = 0) {
     const CHUNK_SIZE = 8 * 1024 * 1024;
     const parts = [];
-    for (let current = 0; current < length; current += CHUNK_SIZE) {
-      const chunkSize = Math.min(CHUNK_SIZE, length - current);
+    const alignedOffset = offset - intraBlockOffset;
+    const totalLen = length + intraBlockOffset;
+    for (let current = 0; current < totalLen; current += CHUNK_SIZE) {
+      const chunkSize = Math.min(CHUNK_SIZE, totalLen - current);
       const chunkData = new Uint8Array(
-        await file.slice(offset + current, offset + current + chunkSize).arrayBuffer()
+        await file.slice(alignedOffset + current, alignedOffset + current + chunkSize).arrayBuffer()
       );
       const counter = AESEngine.incrementCounter(baseCounter, Math.floor(current / 16));
-      parts.push(await AESEngine.decryptChunk(cryptoKey, counter, chunkData));
-      if (onBytes) onBytes(chunkSize);
+      let decrypted = new Uint8Array(await AESEngine.decryptChunk(cryptoKey, counter, chunkData));
+      if (current === 0 && intraBlockOffset > 0) {
+        decrypted = decrypted.subarray(intraBlockOffset);
+      }
+      parts.push(decrypted);
+      if (onBytes) onBytes(decrypted.byteLength);
     }
     return new Blob(parts);
   }
@@ -462,33 +497,39 @@ export class NCCHReader {
         for (const entry of entries) {
           if (entry.offset > cursor) {
             const gapLen = entry.offset - cursor;
-            const gapCtr = AESEngine.incrementCounter(ctr, Math.floor((headerLen + cursor) / 16));
+            const gapStart = headerLen + cursor;
+            const gapIntra = gapStart % 16;
+            const gapCtr = AESEngine.incrementCounter(ctr, Math.floor(gapStart / 16));
             const gapBlob = await this.decryptSectionChunked(
               file,
-              section.offset + headerLen + cursor,
+              section.offset + gapStart,
               gapLen,
               keySec,
               gapCtr,
-              onBytes
+              onBytes,
+              gapIntra
             );
             patches.push({
-              offset: section.offset + headerLen + cursor,
+              offset: section.offset + gapStart,
               size: gapLen,
               blob: gapBlob
             });
           }
           const entryKey = entry.usePrimaryKey ? key2C : keySec;
-          const entryCtr = AESEngine.incrementCounter(ctr, Math.floor((headerLen + entry.offset) / 16));
+          const entryStart = headerLen + entry.offset;
+          const entryIntra = entryStart % 16;
+          const entryCtr = AESEngine.incrementCounter(ctr, Math.floor(entryStart / 16));
           const entryBlob = await this.decryptSectionChunked(
             file,
-            section.offset + headerLen + entry.offset,
+            section.offset + entryStart,
             entry.size,
             entryKey,
             entryCtr,
-            onBytes
+            onBytes,
+            entryIntra
           );
           patches.push({
-            offset: section.offset + headerLen + entry.offset,
+            offset: section.offset + entryStart,
             size: entry.size,
             blob: entryBlob
           });
@@ -496,17 +537,20 @@ export class NCCHReader {
         }
         if (cursor < payloadSize) {
           const tailLen = payloadSize - cursor;
-          const tailCtr = AESEngine.incrementCounter(ctr, Math.floor((headerLen + cursor) / 16));
+          const tailStart = headerLen + cursor;
+          const tailIntra = tailStart % 16;
+          const tailCtr = AESEngine.incrementCounter(ctr, Math.floor(tailStart / 16));
           const tailBlob = await this.decryptSectionChunked(
             file,
-            section.offset + headerLen + cursor,
+            section.offset + tailStart,
             tailLen,
             keySec,
             tailCtr,
-            onBytes
+            onBytes,
+            tailIntra
           );
           patches.push({
-            offset: section.offset + headerLen + cursor,
+            offset: section.offset + tailStart,
             size: tailLen,
             blob: tailBlob
           });
@@ -660,9 +704,9 @@ export class NCCHReader {
       for (let p = 0; p < 8; p++) {
         const offsetSectors = this.readUInt32LE(view, 0x120 + p * 8);
         const sizeSectors = this.readUInt32LE(view, 0x120 + p * 8 + 4);
-        if (!offsetSectors) continue;
+        if (!offsetSectors || !sizeSectors) continue;
         const partitionOffset = offsetSectors * 0x200;
-        const partitionLength = sizeSectors > 0 ? sizeSectors * 0x200 : null;
+        const partitionLength = sizeSectors * 0x200;
         if (partitionOffset + 0x200 > fileSize) continue;
 
         const pMagic = this.readUInt32LE(
