@@ -30,29 +30,34 @@ export class MusicService {
       },
       {
         name: 'Starlight Menu',
-        tempoMs: 720,
+        mode: 'arp',
+        tempoMs: 340,
+        chordSteps: 6,
         wave: 'sine',
         leadWave: 'sine',
         chords: [
-          [293.66, 369.99, 440.00, 554.37],
-          [246.94, 293.66, 369.99, 440.00],
-          [196.00, 246.94, 293.66, 369.99],
-          [220.00, 277.18, 329.63, 440.00]
+          [311.13, 392.00, 466.16, 587.33], // Ebmaj7
+          [261.63, 311.13, 392.00, 466.16], // Cm7
+          [207.65, 261.63, 311.13, 392.00], // Abmaj7
+          [233.08, 293.66, 349.23, 466.16]  // Bb6
         ],
-        melody: [587.33, 739.99, 880.00, 659.25, 587.33, 830.61, 739.99, 659.25]
+        melody: [932.33, 1174.66, 1046.50, 783.99, 932.33, 1244.51]
       },
       {
         name: 'Midnight Lounge',
-        tempoMs: 680,
+        mode: 'lounge',
+        tempoMs: 480,
+        chordSteps: 8,
         wave: 'triangle',
         leadWave: 'sine',
         chords: [
-          [174.61, 220.00, 261.63, 329.63],
-          [164.81, 196.00, 246.94, 293.66],
-          [146.83, 174.61, 220.00, 261.63],
-          [130.81, 164.81, 196.00, 246.94]
+          [146.83, 174.61, 220.00, 261.63, 329.63], // Dm9
+          [130.81, 164.81, 196.00, 246.94, 293.66], // Cmaj9
+          [116.54, 146.83, 174.61, 220.00, 261.63], // Bbmaj9
+          [110.00, 138.59, 164.81, 196.00, 246.94]  // A7sus4/A7
         ],
-        melody: [440.00, 523.25, 493.88, 392.00, 349.23, 440.00, 392.00, 329.63]
+        bass: [73.42, 73.42, 65.41, 65.41, 58.27, 58.27, 55.00, 55.00],
+        melody: [440.00, 523.25, 493.88, 392.00, 349.23, 329.63, 293.66, 329.63]
       },
       {
         name: 'Retro Chime',
@@ -135,6 +140,53 @@ export class MusicService {
     const track = this.tracks[this.trackIndex] || this.tracks[0];
     const now = this.ctx.currentTime;
 
+    if (track.mode === 'arp') {
+      const stepsPerChord = track.chordSteps || 6;
+      const chordIdx = Math.floor(this.step / stepsPerChord) % track.chords.length;
+      const chord = track.chords[chordIdx];
+
+      if (this.step % stepsPerChord === 0) {
+        chord.forEach((freq) => this._playTone(freq * 0.5, track.wave, now, 2.2, 0.08, 0.14));
+      }
+
+      // Shimmering celestial arpeggio on every beat + octave sparkle
+      const arpNote = chord[this.step % chord.length] * (this.step % 3 === 2 ? 2 : 1);
+      this._playTone(arpNote, 'sine', now + 0.01, 0.55, 0.085, 0.015);
+      if (this.step % 6 === 3) {
+        const bell = track.melody[chordIdx % track.melody.length];
+        this._playTone(bell, 'triangle', now + 0.03, 0.9, 0.045, 0.01);
+      }
+      this.step += 1;
+      return;
+    }
+
+    if (track.mode === 'lounge') {
+      const stepsPerChord = track.chordSteps || 8;
+      const chordIdx = Math.floor(this.step / stepsPerChord) % track.chords.length;
+      const subStep = this.step % stepsPerChord;
+      const chord = track.chords[chordIdx];
+
+      // Deep warm bass on downbeats & syncopated pickup
+      if (subStep === 0 || subStep === 3 || subStep === 6) {
+        const bassFreq = track.bass[chordIdx * 2 % track.bass.length];
+        this._playFilteredBass(bassFreq, now, subStep === 0 ? 0.95 : 0.42, 0.16);
+      }
+
+      // Syncopated lo-fi Rhodes chord stabs
+      if (subStep === 1 || subStep === 5) {
+        chord.forEach((freq) => this._playTone(freq, track.wave, now, 1.35, 0.065, 0.05));
+      }
+
+      // Sparse laid-back lead phrase
+      if (subStep === 2 || subStep === 4 || subStep === 7) {
+        const note = track.melody[(chordIdx * 2 + subStep) % track.melody.length];
+        this._playTone(note, track.leadWave, now + 0.02, 0.72, 0.095, 0.03);
+      }
+
+      this.step += 1;
+      return;
+    }
+
     if (this.step % 4 === 0) {
       const chord = track.chords[(this.step / 4) % track.chords.length];
       chord.forEach((freq) => this._playTone(freq, track.wave, now, 2.2, 0.13));
@@ -149,14 +201,36 @@ export class MusicService {
     this.step += 1;
   }
 
-  _playTone(freq, type, startTime, duration, peakGain) {
+  _playFilteredBass(freq, startTime, duration, peakGain) {
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const env = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, startTime);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(340, startTime);
+    filter.frequency.exponentialRampToValueAtTime(140, startTime + duration);
+
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(peakGain, startTime + 0.025);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    osc.connect(filter);
+    filter.connect(env);
+    env.connect(this.masterGain);
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.05);
+  }
+
+  _playTone(freq, type, startTime, duration, peakGain, attack = 0.04) {
     const osc = this.ctx.createOscillator();
     const env = this.ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, startTime);
 
     env.gain.setValueAtTime(0.0001, startTime);
-    env.gain.linearRampToValueAtTime(peakGain, startTime + 0.04);
+    env.gain.linearRampToValueAtTime(peakGain, startTime + attack);
     env.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
     osc.connect(env);
