@@ -3616,51 +3616,51 @@ body {
 
 @media (max-width: 400px) {
   .circle-pad {
-    width: 54px;
-    height: 54px;
+    width: 66px;
+    height: 66px;
   }
 
   .circle-pad-disc {
-    width: 42px;
-    height: 42px;
+    width: 52px;
+    height: 52px;
   }
 
   .d-pad-unit,
   .d-pad-well {
-    width: 62px;
-    height: 62px;
+    width: 72px;
+    height: 72px;
   }
 
   .d-pad-btn.up {
-    top: 2px;
-    left: 20px;
-    width: 22px;
-    height: 22px;
+    top: 3px;
+    left: 24px;
+    width: 24px;
+    height: 24px;
   }
 
   .d-pad-btn.down {
-    bottom: 2px;
-    left: 20px;
-    width: 22px;
-    height: 22px;
+    bottom: 3px;
+    left: 24px;
+    width: 24px;
+    height: 24px;
   }
 
   .d-pad-btn.left {
-    top: 20px;
-    left: 2px;
-    width: 22px;
-    height: 22px;
+    top: 24px;
+    left: 3px;
+    width: 24px;
+    height: 24px;
   }
 
   .d-pad-btn.right {
-    top: 20px;
-    right: 2px;
-    width: 22px;
-    height: 22px;
+    top: 24px;
+    right: 3px;
+    width: 24px;
+    height: 24px;
   }
 
   .controls-left {
-    gap: 10px;
+    gap: 12px;
   }
 
   .sys-strip-btn {
