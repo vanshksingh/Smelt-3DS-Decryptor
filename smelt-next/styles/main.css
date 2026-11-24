@@ -3588,9 +3588,9 @@ body {
     grid-row: 2;
     position: static;
     flex-direction: row;
-    justify-content: center;
+    justify-content: flex-end;
     align-items: center;
-    padding: 4px 0 8px;
+    padding: 4px 10px 8px 0;
     gap: 0;
   }
 
