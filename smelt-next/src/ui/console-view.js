@@ -14,10 +14,12 @@ export class ConsoleView {
     this.logs = [];
     this.maxLogs = 500;
     this.autoScroll = true;
+    this.smoothedSpeed = 0;
+    this.isBusy = false;
 
     this.bindEvents();
     this.subscribeEvents();
-    this.appendLog('Smelt Next boot complete. Insert a game card or drop ROM files.', 'success');
+    this.appendLog('Smelt-Next boot complete. Insert a game card or drop ROM files.', 'success');
   }
 
   bindEvents() {
@@ -32,9 +34,32 @@ export class ConsoleView {
   subscribeEvents() {
     this.bus.on('log', ({ level, text }) => this.appendLog(text, level));
     this.bus.on('telemetry:progress', (data) => this.updateHUD(data));
+    this.bus.on('queue:updated', (items) => {
+      const forgingItem = items.find((i) => i.status === 'forging');
+      const analyzingItem = items.find((i) => i.status === 'analyzing');
+      this.isBusy = Boolean(forgingItem || analyzingItem);
+
+      if (forgingItem) {
+        const pct = Math.max(0, Math.min(100, Math.round(forgingItem.progress || 0)));
+        if (this.taskEl) this.taskEl.textContent = `Forging ${pct}%`;
+        if (this.etaEl && this.etaEl.textContent === 'Ready') {
+          this.etaEl.textContent = `${pct}%`;
+        }
+      } else if (analyzingItem) {
+        if (this.taskEl) this.taskEl.textContent = 'Analyzing…';
+        if (this.etaEl) this.etaEl.textContent = 'Scanning';
+      } else {
+        this.smoothedSpeed = 0;
+        if (this.speedEl) this.speedEl.textContent = '0.0 MB/s';
+        if (this.etaEl) this.etaEl.textContent = 'Ready';
+        if (this.taskEl) this.taskEl.textContent = 'Smelt Console';
+      }
+    });
     this.bus.on('batch:completed', () => {
+      this.isBusy = false;
+      this.smoothedSpeed = 0;
       this.updateHUD({ speedMBs: 0, etaSeconds: 0 });
-      if (this.taskEl) this.taskEl.textContent = 'All tasks completed!';
+      if (this.taskEl) this.taskEl.textContent = 'Smelt Console';
     });
   }
 
@@ -79,12 +104,23 @@ export class ConsoleView {
     }
   }
 
-  updateHUD({ speedMBs = 0, etaSeconds = 0 }) {
+  updateHUD({ speedMBs = 0, etaSeconds = 0, progress = null }) {
+    const rawSpeed = Number(speedMBs) || 0;
+    this.smoothedSpeed = rawSpeed <= 0
+      ? 0
+      : (this.smoothedSpeed === 0 ? rawSpeed : this.smoothedSpeed * 0.72 + rawSpeed * 0.28);
+
     if (this.speedEl) {
-      this.speedEl.textContent = `${Number(speedMBs).toFixed(1)} MB/s`;
+      this.speedEl.textContent = `${this.smoothedSpeed.toFixed(1)} MB/s`;
     }
     if (this.etaEl) {
-      this.etaEl.textContent = etaSeconds > 0 ? `${etaSeconds}s remaining` : 'Ready';
+      if (etaSeconds > 0) {
+        this.etaEl.textContent = `${etaSeconds}s`;
+      } else if (this.isBusy && progress !== null) {
+        this.etaEl.textContent = `${Math.round(progress)}%`;
+      } else {
+        this.etaEl.textContent = this.isBusy ? 'Working' : 'Ready';
+      }
     }
   }
 
@@ -96,6 +132,6 @@ export class ConsoleView {
   exportLogs() {
     const text = this.logs.map(l => `[${l.timestamp}] [${l.level.toUpperCase()}] ${l.text}`).join('\n');
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    this.bus.emit('request:download', { blob, filename: `smelt_logs_${Date.now()}.txt` });
+    this.bus.emit('request:download', { blob, filename: `smelt_logs_${Date.now()}.txt`, userInitiated: true });
   }
 }
