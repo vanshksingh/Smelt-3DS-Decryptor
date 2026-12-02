@@ -105,14 +105,28 @@ class SmeltNextApplication {
     const eulaDisagreeBtn = document.getElementById('eula-disagree-btn');
     const eulaContent = document.getElementById('eula-content');
     const eulaCheckboxContainer = document.getElementById('eula-checkbox-container');
+    const consoleStage = document.querySelector('.console-stage');
 
     if (!eulaOverlay) {
+      this.eulaAccepted = true;
       this.runBootSequence(1450, 'BOOTING');
       return;
     }
 
-    // Always show EULA on startup; boot console only after acceptance
+    // Always show EULA on startup; keep console stage inert until acceptance
+    this.eulaAccepted = false;
+    if (consoleStage) {
+      consoleStage.inert = true;
+      consoleStage.setAttribute('aria-hidden', 'true');
+    }
     eulaOverlay.style.display = 'flex';
+    if (eulaContent) {
+      eulaContent.setAttribute('tabindex', '-1');
+      eulaContent.focus({ preventScroll: true });
+    } else {
+      eulaOverlay.setAttribute('tabindex', '-1');
+      eulaOverlay.focus({ preventScroll: true });
+    }
 
     if (eulaContent && eulaCheckboxContainer && eulaCheckbox) {
       const checkScroll = () => {
@@ -135,7 +149,12 @@ class SmeltNextApplication {
     if (eulaAgreeBtn) {
       eulaAgreeBtn.addEventListener('click', () => {
         if (!eulaCheckbox?.checked) return;
+        this.eulaAccepted = true;
         eulaOverlay.style.display = 'none';
+        if (consoleStage) {
+          consoleStage.inert = false;
+          consoleStage.removeAttribute('aria-hidden');
+        }
         this.musicService.playPowerSound(true);
         this.runBootSequence(1450, 'BOOTING');
       });
@@ -186,7 +205,11 @@ class SmeltNextApplication {
         }
       }
     } catch {
-      localStorage.removeItem(PREFS_STORAGE_KEY);
+      try {
+        localStorage.removeItem(PREFS_STORAGE_KEY);
+      } catch {
+        // Ignore blocked browser storage
+      }
     }
 
     const savedShell = cached?.shell || 'aqua-blue';

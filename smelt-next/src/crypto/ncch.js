@@ -175,19 +175,22 @@ export class NCCHReader {
   /**
    * Build non-overlapping decrypt regions inside one NCCH partition.
    */
-  static buildDecryptSections(ncch, fileSize) {
+  static buildDecryptSections(ncch, partitionEnd) {
     const base = ncch.containerOffset;
-    const clamp = (offset, size) => {
-      if (size <= 0 || offset >= fileSize) return null;
-      const end = Math.min(offset + size, fileSize);
-      const len = end - offset;
-      return len > 0 ? { offset, size: len } : null;
+    const bound = (kind, offset, size) => {
+      if (size <= 0) return null;
+      if (offset < base || offset + size > partitionEnd) {
+        throw new Error(
+          `NCCH ${kind} section (0x${offset.toString(16)}..0x${(offset + size).toString(16)}) exceeds partition boundary (0x${partitionEnd.toString(16)}).`
+        );
+      }
+      return { offset, size };
     };
 
     const raw = [];
 
     if (ncch.exHeaderSize > 0) {
-      const r = clamp(base + ncch.exHeaderOffset, ncch.exHeaderSize);
+      const r = bound('ExHeader', base + ncch.exHeaderOffset, ncch.exHeaderSize);
       if (r) {
         raw.push({
           ...r,
@@ -201,7 +204,7 @@ export class NCCHReader {
     }
 
     if (ncch.exeFsSize > 0) {
-      const r = clamp(base + ncch.exeFsOffset, ncch.exeFsSize);
+      const r = bound('ExeFS', base + ncch.exeFsOffset, ncch.exeFsSize);
       if (r) {
         raw.push({
           ...r,
@@ -216,7 +219,7 @@ export class NCCHReader {
     }
 
     if (ncch.romFsSize > 0) {
-      const r = clamp(base + ncch.romFsOffset, ncch.romFsSize);
+      const r = bound('RomFS', base + ncch.romFsOffset, ncch.romFsSize);
       if (r) {
         raw.push({
           ...r,
@@ -397,12 +400,13 @@ export class NCCHReader {
     );
 
     const patches = [];
+    let exeFsHeader = null;
     if (headerLen > 0) {
       const blob = await this.decryptSectionChunked(
         file, section.offset, headerLen, key2C, ctr, onBytes
       );
-      const check = new Uint8Array(await blob.slice(0, Math.min(0x200, headerLen)).arrayBuffer());
-      if (headerLen >= 0x80 && !this.isValidExeFSHeader(check)) {
+      exeFsHeader = new Uint8Array(await blob.slice(0, Math.min(0x200, headerLen)).arrayBuffer());
+      if (headerLen >= 0x80 && !this.isValidExeFSHeader(exeFsHeader)) {
         throw new Error(
           `ExeFS decrypt failed for ${ncch.titleId}. Check keys/seeddb or try the macOS Smelt build.`
         );
@@ -411,25 +415,108 @@ export class NCCHReader {
     }
 
     if (section.size > headerLen) {
-      const restCtr = AESEngine.incrementCounter(ctr, Math.floor(headerLen / 16));
-      const blob = await this.decryptSectionChunked(
-        file,
-        section.offset + headerLen,
-        section.size - headerLen,
-        keySec,
-        restCtr,
-        onBytes
-      );
-      patches.push({
-        offset: section.offset + headerLen,
-        size: section.size - headerLen,
-        blob
-      });
+      const payloadSize = section.size - headerLen;
+      if (!exeFsHeader || keySec === key2C) {
+        const restCtr = AESEngine.incrementCounter(ctr, Math.floor(headerLen / 16));
+        const blob = await this.decryptSectionChunked(
+          file,
+          section.offset + headerLen,
+          payloadSize,
+          keySec,
+          restCtr,
+          onBytes
+        );
+        patches.push({
+          offset: section.offset + headerLen,
+          size: payloadSize,
+          blob
+        });
+      } else {
+        const entries = [];
+        for (let i = 0; i < 10; i++) {
+          const base = i * 16;
+          if (base + 16 > exeFsHeader.length) break;
+          let name = '';
+          for (let j = 0; j < 8; j++) {
+            const c = exeFsHeader[base + j];
+            if (c === 0) break;
+            name += String.fromCharCode(c);
+          }
+          const dv = new DataView(exeFsHeader.buffer, exeFsHeader.byteOffset + base, 16);
+          const entryOffset = dv.getUint32(8, true);
+          const entrySize = dv.getUint32(12, true);
+          if (!name || entrySize === 0) continue;
+          if (entryOffset + entrySize > payloadSize) {
+            throw new Error(`ExeFS entry "${name}" exceeds ExeFS section size.`);
+          }
+          entries.push({
+            name,
+            offset: entryOffset,
+            size: entrySize,
+            usePrimaryKey: name === 'icon' || name === 'banner'
+          });
+        }
+
+        entries.sort((a, b) => a.offset - b.offset);
+        let cursor = 0;
+        for (const entry of entries) {
+          if (entry.offset > cursor) {
+            const gapLen = entry.offset - cursor;
+            const gapCtr = AESEngine.incrementCounter(ctr, Math.floor((headerLen + cursor) / 16));
+            const gapBlob = await this.decryptSectionChunked(
+              file,
+              section.offset + headerLen + cursor,
+              gapLen,
+              keySec,
+              gapCtr,
+              onBytes
+            );
+            patches.push({
+              offset: section.offset + headerLen + cursor,
+              size: gapLen,
+              blob: gapBlob
+            });
+          }
+          const entryKey = entry.usePrimaryKey ? key2C : keySec;
+          const entryCtr = AESEngine.incrementCounter(ctr, Math.floor((headerLen + entry.offset) / 16));
+          const entryBlob = await this.decryptSectionChunked(
+            file,
+            section.offset + headerLen + entry.offset,
+            entry.size,
+            entryKey,
+            entryCtr,
+            onBytes
+          );
+          patches.push({
+            offset: section.offset + headerLen + entry.offset,
+            size: entry.size,
+            blob: entryBlob
+          });
+          cursor = entry.offset + entry.size;
+        }
+        if (cursor < payloadSize) {
+          const tailLen = payloadSize - cursor;
+          const tailCtr = AESEngine.incrementCounter(ctr, Math.floor((headerLen + cursor) / 16));
+          const tailBlob = await this.decryptSectionChunked(
+            file,
+            section.offset + headerLen + cursor,
+            tailLen,
+            keySec,
+            tailCtr,
+            onBytes
+          );
+          patches.push({
+            offset: section.offset + headerLen + cursor,
+            size: tailLen,
+            blob: tailBlob
+          });
+        }
+      }
     }
     return patches;
   }
 
-  static async collectNCCHPatches(file, ncchOffset, onBytes, log) {
+  static async collectNCCHPatches(file, ncchOffset, onBytes, log, partitionLength = null) {
     const fileSize = file.size;
     if (ncchOffset + 0x200 > fileSize) return { patches: [], patched: false, decrypted: false };
 
@@ -437,6 +524,9 @@ export class NCCHReader {
     const ncch = this.parseNCCHHeader(header, ncchOffset);
     if (!ncch) return { patches: [], patched: false, decrypted: false };
     if (ncch.noCrypto) return { patches: [], patched: false, decrypted: false };
+
+    const declaredLen = partitionLength != null ? partitionLength : (ncch.contentSizeBytes || (fileSize - ncchOffset));
+    const partitionEnd = Math.min(fileSize, ncchOffset + declaredLen);
 
     const patches = [];
     const alreadyPlain = await this.ncchSectionsLookPlain(file, ncch, ncchOffset);
@@ -454,7 +544,7 @@ export class NCCHReader {
           ? await this.resolveSectionKey(ncch, false)
           : key2C;
 
-      const sections = this.buildDecryptSections(ncch, fileSize);
+      const sections = this.buildDecryptSections(ncch, partitionEnd);
       if (!sections.length && log) {
         log('No decryptable NCCH sections found (empty ExHeader/ExeFS/RomFS). Flag patch only.', 'warn');
       }
@@ -558,37 +648,48 @@ export class NCCHReader {
     return new Blob(blobParts, { type: 'application/octet-stream' });
   }
 
-  static async listNCCHPartitionOffsets(file) {
+  static async listNCCHPartitions(file) {
     const headerBuf = await file.slice(0, 0x200).arrayBuffer();
     const view = new DataView(headerBuf);
     const magic0x100 = this.readUInt32LE(view, 0x100);
     const fileSize = file.size;
-    const offsets = [];
+    const partitions = [];
+    const seen = new Set();
 
     if (magic0x100 === NCSD_MAGIC) {
       for (let p = 0; p < 8; p++) {
         const offsetSectors = this.readUInt32LE(view, 0x120 + p * 8);
+        const sizeSectors = this.readUInt32LE(view, 0x120 + p * 8 + 4);
         if (!offsetSectors) continue;
         const partitionOffset = offsetSectors * 0x200;
+        const partitionLength = sizeSectors > 0 ? sizeSectors * 0x200 : null;
         if (partitionOffset + 0x200 > fileSize) continue;
 
         const pMagic = this.readUInt32LE(
           new DataView(await file.slice(partitionOffset + 0x100, partitionOffset + 0x104).arrayBuffer()),
           0
         );
-        if (pMagic === NCCH_MAGIC) offsets.push(partitionOffset);
+        if (pMagic === NCCH_MAGIC && !seen.has(partitionOffset)) {
+          seen.add(partitionOffset);
+          partitions.push({ offset: partitionOffset, length: partitionLength });
+        }
       }
     } else if (magic0x100 === NCCH_MAGIC) {
-      offsets.push(0);
+      partitions.push({ offset: 0, length: fileSize });
     } else {
       throw new Error('Not a valid NCSD (.3ds/.cci) or NCCH container.');
     }
 
-    return [...new Set(offsets)];
+    return partitions;
+  }
+
+  static async listNCCHPartitionOffsets(file) {
+    const partitions = await this.listNCCHPartitions(file);
+    return partitions.map((p) => p.offset);
   }
 
   static async patchAllPartitions(file, onProgress = () => {}, log = null) {
-    const offsets = await this.listNCCHPartitionOffsets(file);
+    const partitions = await this.listNCCHPartitions(file);
     const allPatches = [];
     let patchedCount = 0;
     let decryptedAny = false;
@@ -599,8 +700,8 @@ export class NCCHReader {
       onProgress(Math.min(95, Math.floor((bytesDone / hint) * 90) + 5));
     };
 
-    for (const offset of offsets) {
-      const result = await this.collectNCCHPatches(file, offset, onBytes, log);
+    for (const part of partitions) {
+      const result = await this.collectNCCHPatches(file, part.offset, onBytes, log, part.length);
       if (result.patched) {
         allPatches.push(...result.patches);
         patchedCount++;

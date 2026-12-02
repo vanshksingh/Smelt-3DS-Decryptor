@@ -136,17 +136,17 @@ export class QueueView {
     el.innerHTML = `
       <div class="queue-card-main">
         <div class="card-left">
-          <div class="rom-icon-badge">${(item.name.split('.').pop() || '3DS').slice(0, 3).toUpperCase()}</div>
+          <div class="rom-icon-badge"></div>
           <div class="rom-info">
             <div class="rom-title-row">
-              <span class="rom-filename" title="${item.name}">${item.name}</span>
+              <span class="rom-filename"></span>
               ${stateBadge}
             </div>
             <div class="rom-sub-row">
               <span>${sizeMB} MB</span>
               <span>•</span>
-              <span class="mono">${item.analysis?.productCode || 'CTR-3DS'}</span>
-              ${item.analysis?.titleId ? `<span>•</span><span class="mono">${item.analysis.titleId}</span>` : ''}
+              <span class="mono rom-product-code"></span>
+              ${item.analysis?.titleId ? '<span>•</span><span class="mono rom-title-id"></span>' : ''}
             </div>
           </div>
         </div>
@@ -166,6 +166,24 @@ export class QueueView {
         </div>
       </div>
     `;
+
+    const extBadge = el.querySelector('.rom-icon-badge');
+    if (extBadge) {
+      extBadge.textContent = (item.name.split('.').pop() || '3DS').slice(0, 3).toUpperCase();
+    }
+    const filenameEl = el.querySelector('.rom-filename');
+    if (filenameEl) {
+      filenameEl.textContent = item.name;
+      filenameEl.title = item.name;
+    }
+    const productCodeEl = el.querySelector('.rom-product-code');
+    if (productCodeEl) {
+      productCodeEl.textContent = item.analysis?.productCode || 'CTR-3DS';
+    }
+    const titleIdEl = el.querySelector('.rom-title-id');
+    if (titleIdEl && item.analysis?.titleId) {
+      titleIdEl.textContent = item.analysis.titleId;
+    }
 
     // Action listeners
     el.querySelector('.btn-inspect')?.addEventListener('click', () => {

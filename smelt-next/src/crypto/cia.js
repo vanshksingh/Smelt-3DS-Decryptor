@@ -5,7 +5,8 @@ import { NCCHReader, NCCH_MAGIC } from './ncch.js';
 
 export class CIAReader {
   static align64Num(size) {
-    return (size + 63) & ~63;
+    const rem = size % 64;
+    return rem === 0 ? size : size + (64 - rem);
   }
 
   static tmdBodyOffset(sigType) {
@@ -54,27 +55,47 @@ export class CIAReader {
 
   static async listContents(file, layout) {
     const contents = [];
+    const tmdEnd = layout.tmdOffset + layout.tmdSize;
+    if (tmdEnd > file.size || layout.tmdSize < 4) {
+      throw new Error('Invalid or truncated CIA TMD section.');
+    }
     const tmdHead = await file.slice(layout.tmdOffset, layout.tmdOffset + Math.min(layout.tmdSize, 64)).arrayBuffer();
-    if (tmdHead.byteLength < 4) return contents;
+    if (tmdHead.byteLength < 4) {
+      throw new Error('Invalid or truncated CIA TMD header.');
+    }
 
     const sigType = new DataView(tmdHead).getUint32(0, false);
     const bodyOff = this.tmdBodyOffset(sigType);
     const countOff = layout.tmdOffset + bodyOff + 0x9e;
     const recordsOff = layout.tmdOffset + bodyOff + 0x9c4;
-    if (countOff + 2 > file.size) return contents;
+    if (countOff + 2 > tmdEnd) {
+      throw new Error('CIA TMD content count exceeds declared TMD boundary.');
+    }
 
     const contentCount = new DataView(await file.slice(countOff, countOff + 2).arrayBuffer()).getUint16(0, false);
-    if (contentCount <= 0 || contentCount > 1024) return contents;
+    if (contentCount <= 0 || contentCount > 1024) {
+      throw new Error(`Invalid CIA TMD content count (${contentCount}).`);
+    }
 
     const recSize = contentCount * 0x30;
-    if (recordsOff + recSize > file.size) return contents;
+    if (recordsOff + recSize > tmdEnd) {
+      throw new Error('CIA TMD content record table exceeds declared TMD boundary.');
+    }
     const recView = new DataView(await file.slice(recordsOff, recordsOff + recSize).arrayBuffer());
+
+    const declaredContentEnd = layout.contentOffset + layout.contentSize;
+    if (declaredContentEnd > file.size) {
+      throw new Error('Truncated CIA archive: declared content size extends past end of file.');
+    }
 
     let cursor = layout.contentOffset;
     for (let i = 0; i < contentCount; i++) {
       const base = i * 0x30;
       const type = recView.getUint16(base + 6, false);
       const size = Number(recView.getBigUint64(base + 8, false));
+      if (!Number.isSafeInteger(size) || size < 0 || cursor + size > declaredContentEnd) {
+        throw new Error(`CIA content chunk #${i} exceeds declared content payload boundary.`);
+      }
       contents.push({
         index: recView.getUint16(base + 4, false),
         encrypted: (type & 0x0001) !== 0,
@@ -157,7 +178,7 @@ export class CIAReader {
 
     const { contentOffset } = analysis.layout;
     if (contentOffset + 0x200 > file.size) {
-      return { resultBlob: file, patchedCount: 0, wasClean: true, decrypted: false };
+      throw new Error('Truncated CIA content: fewer than 512 bytes remain at content offset.');
     }
 
     const magicView = new DataView(await file.slice(contentOffset, contentOffset + 0x200).arrayBuffer());
@@ -168,28 +189,28 @@ export class CIAReader {
     }
 
     const contents = await this.listContents(file, analysis.layout);
-    const ncchOffsets = new Set();
+    const ncchChunks = [];
+    const seenOffsets = new Set();
 
-    if (contents.length) {
-      for (const chunk of contents) {
-        if (chunk.encrypted) continue;
-        if (chunk.offset + 0x104 > file.size) continue;
-        const magicView = new DataView(
-          await file.slice(chunk.offset + 0x100, chunk.offset + 0x104).arrayBuffer()
-        );
-        if (NCCHReader.readUInt32LE(magicView, 0) === NCCH_MAGIC) {
-          ncchOffsets.add(chunk.offset);
-        }
+    for (const chunk of contents) {
+      if (chunk.encrypted) continue;
+      if (chunk.size < 0x200 || chunk.offset + chunk.size > file.size) {
+        throw new Error(`Truncated CIA content chunk #${chunk.index}.`);
       }
-    } else {
-      ncchOffsets.add(contentOffset);
+      const chunkMagicView = new DataView(
+        await file.slice(chunk.offset + 0x100, chunk.offset + 0x104).arrayBuffer()
+      );
+      if (NCCHReader.readUInt32LE(chunkMagicView, 0) === NCCH_MAGIC && !seenOffsets.has(chunk.offset)) {
+        seenOffsets.add(chunk.offset);
+        ncchChunks.push(chunk);
+      }
     }
 
     if (contents.some((c) => c.encrypted) && log) {
       log('Skipping titlekey-encrypted CIA content chunks (TMD type bit 0).', 'warn');
     }
 
-    if (!ncchOffsets.size) {
+    if (!ncchChunks.length) {
       throw new Error(
         'No decryptable NCCH content found in CIA. Titlekey-encrypted CIAs need the macOS toolchain (ctrdecrypt).'
       );
@@ -201,12 +222,12 @@ export class CIAReader {
     let bytesDone = 0;
     const hint = Math.max(file.size * 0.85, 1);
 
-    for (const offset of ncchOffsets) {
+    for (const chunk of ncchChunks) {
       const onBytes = (n) => {
         bytesDone += n;
         onProgress(Math.min(95, Math.floor((bytesDone / hint) * 90) + 5));
       };
-      const result = await NCCHReader.collectNCCHPatches(file, offset, onBytes, log);
+      const result = await NCCHReader.collectNCCHPatches(file, chunk.offset, onBytes, log, chunk.size);
       if (result.patched) {
         allPatches.push(...result.patches);
         patchedCount++;
