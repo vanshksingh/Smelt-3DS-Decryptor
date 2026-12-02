@@ -106,6 +106,7 @@ class SmeltNextApplication {
     const eulaContent = document.getElementById('eula-content');
     const eulaCheckboxContainer = document.getElementById('eula-checkbox-container');
     const consoleStage = document.querySelector('.console-stage');
+    const inspectorModal = document.getElementById('inspector-modal');
 
     if (!eulaOverlay) {
       this.eulaAccepted = true;
@@ -113,12 +114,13 @@ class SmeltNextApplication {
       return;
     }
 
-    // Always show EULA on startup; keep console stage inert until acceptance
+    // Always show EULA on startup; keep background controls inert until acceptance
     this.eulaAccepted = false;
-    if (consoleStage) {
-      consoleStage.inert = true;
-      consoleStage.setAttribute('aria-hidden', 'true');
-    }
+    [consoleStage, inspectorModal].forEach((el) => {
+      if (!el) return;
+      el.inert = true;
+      el.setAttribute('aria-hidden', 'true');
+    });
     eulaOverlay.style.display = 'flex';
     if (eulaContent) {
       eulaContent.setAttribute('tabindex', '-1');
@@ -127,6 +129,25 @@ class SmeltNextApplication {
       eulaOverlay.setAttribute('tabindex', '-1');
       eulaOverlay.focus({ preventScroll: true });
     }
+
+    // Keep Tab focus inside the modal until accepted
+    const trapFocus = (e) => {
+      if (this.eulaAccepted || e.key !== 'Tab') return;
+      const focusables = Array.from(
+        eulaOverlay.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')
+      );
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !eulaOverlay.contains(document.activeElement))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !eulaOverlay.contains(document.activeElement))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', trapFocus);
 
     if (eulaContent && eulaCheckboxContainer && eulaCheckbox) {
       const checkScroll = () => {
@@ -150,11 +171,15 @@ class SmeltNextApplication {
       eulaAgreeBtn.addEventListener('click', () => {
         if (!eulaCheckbox?.checked) return;
         this.eulaAccepted = true;
+        document.removeEventListener('keydown', trapFocus);
         eulaOverlay.style.display = 'none';
-        if (consoleStage) {
-          consoleStage.inert = false;
-          consoleStage.removeAttribute('aria-hidden');
-        }
+        [consoleStage, inspectorModal].forEach((el) => {
+          if (!el) return;
+          el.inert = false;
+          el.removeAttribute('aria-hidden');
+        });
+        const initialControl = document.getElementById('btn-load-cards') || document.getElementById('btn-hw-power');
+        initialControl?.focus({ preventScroll: true });
         this.musicService.playPowerSound(true);
         this.runBootSequence(1450, 'BOOTING');
       });
@@ -305,24 +330,46 @@ class SmeltNextApplication {
         processIngestedFiles();
       } else if (anim && viewDropzone && viewQueue) {
         // In Dropzone mode: trigger realistic cartridge insertion animation
+        this.cancelCartridgeInsertion();
         anim.classList.remove('animate');
         void anim.offsetWidth; // Force reflow
         anim.classList.add('animate');
 
         // Mid-animation (~1.75s) swap views
-        setTimeout(() => {
+        const swapTimer = setTimeout(() => {
           viewDropzone.classList.remove('active');
           viewQueue.classList.add('active');
         }, 1750);
 
         // After animation completes (2.7s), process files
-        setTimeout(() => {
+        const doneTimer = setTimeout(() => {
           anim.classList.remove('animate');
           processIngestedFiles();
         }, 2700);
+
+        this._insertionTimers = [swapTimer, doneTimer];
       } else {
         processIngestedFiles();
       }
+    });
+
+    this.cancelCartridgeInsertion = () => {
+      if (Array.isArray(this._insertionTimers)) {
+        this._insertionTimers.forEach((t) => clearTimeout(t));
+      }
+      this._insertionTimers = [];
+      document.getElementById('cartridge-anim')?.classList.remove('animate');
+    };
+
+    this.bus.on('queue:cleared', () => {
+      this.cancelCartridgeInsertion();
+    });
+
+    document.getElementById('btn-load-cards')?.addEventListener('click', () => {
+      document.getElementById('file-input')?.click();
+    });
+    document.getElementById('btn-add-roms')?.addEventListener('click', () => {
+      document.getElementById('queue-file-input')?.click();
     });
 
     // 2. Batch Forge Request

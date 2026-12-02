@@ -147,11 +147,11 @@
                         <strong class="code-tag">.CIA</strong>, or <strong class="code-tag">.CXI</strong> files to inspect & forge
                       </p>
 
-                      <label for="file-input" class="btn-primary-pill primary">
+                      <button id="btn-load-cards" type="button" class="btn-primary-pill primary">
                         <span class="btn-gloss"></span>
                         Load Game Cards
-                        <input type="file" id="file-input" multiple hidden>
-                      </label>
+                      </button>
+                      <input type="file" id="file-input" multiple hidden>
 
                       <p class="hardware-spec-badge">
                         Client-Side WebCrypto · 100% Private (Zero Uploads)
@@ -174,10 +174,8 @@
                             <span class="btn-forge-glow"></span>
                             Forge All
                           </button>
-                          <label for="queue-file-input" class="btn-micro btn-add-roms" title="Add more ROMs">
-                            + Add
-                            <input type="file" id="queue-file-input" multiple hidden>
-                          </label>
+                          <button id="btn-add-roms" type="button" class="btn-micro btn-add-roms" title="Add more ROMs">+ Add</button>
+                          <input type="file" id="queue-file-input" multiple hidden>
                           <button id="btn-eject-top" type="button" class="btn-micro" title="Return to card slot">Eject</button>
                         </div>
                       </div>
@@ -352,7 +350,7 @@
     </div>
   </div>
 
-  <div class="sr-only" aria-hidden="true">
+  <div class="sr-only" aria-hidden="true" hidden>
     <button id="btn-clear-all" type="button">Clear queue</button>
     <button id="btn-clear-console" type="button">Clear console</button>
     <button id="btn-export-console" type="button">Export console</button>
@@ -440,6 +438,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/ui/app.js?v=20261202_12"></script>
+  <script type="module" src="src/ui/app.js?v=20261202_13"></script>
 </body>
 </html>

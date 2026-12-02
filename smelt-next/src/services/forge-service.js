@@ -131,17 +131,20 @@ export class ForgeService {
         
         break;
 
-      case 'PROCESS_COMPLETE':
+      case 'PROCESS_COMPLETE': {
         this.activeRequests.delete(fileId);
-        this.queue.updateItem(fileId, {
+        const updated = this.queue.updateItem(fileId, {
           status: ROM_STATUS.COMPLETED,
           progress: 100,
           resultBlob,
           finalFilename
         });
-        this.bus.emit('forge:item-completed', { fileId, resultBlob, finalFilename });
+        if (updated) {
+          this.bus.emit('forge:item-completed', { fileId, resultBlob, finalFilename });
+        }
         this.processNextInBatch();
         break;
+      }
 
       case 'PROCESS_ERROR':
         this.activeRequests.delete(fileId);

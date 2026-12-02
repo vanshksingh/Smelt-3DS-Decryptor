@@ -53,11 +53,12 @@ export class QueueStore {
 
   updateItem(id, updates) {
     const item = this.items.get(id);
-    if (!item) return;
+    if (!item) return false;
 
     Object.assign(item, updates);
     this.bus.emit('queue:item-updated', item);
     this.bus.emit('queue:updated', this.getAll());
+    return true;
   }
 
   removeItem(id) {
