@@ -114,46 +114,80 @@ export class CIAReader {
     }
 
     let titleId = '0004000000000000';
-    if (layout.tmdOffset + 0x194 <= file.size) {
-      const tIdBytes = new Uint8Array(
-        await file.slice(layout.tmdOffset + 0x18c, layout.tmdOffset + 0x194).arrayBuffer()
-      );
-      if (tIdBytes.length === 8) titleId = NCCHReader.bytesToHex(tIdBytes, false);
+    const tmdEnd = Math.min(file.size, layout.tmdOffset + layout.tmdSize);
+    if (layout.tmdOffset + 4 <= tmdEnd) {
+      const sigType = new DataView(
+        await file.slice(layout.tmdOffset, layout.tmdOffset + 4).arrayBuffer()
+      ).getUint32(0, false);
+      const tidOffset = layout.tmdOffset + this.tmdBodyOffset(sigType) + 0x4c;
+      if (tidOffset + 8 <= tmdEnd) {
+        const tIdBytes = new Uint8Array(await file.slice(tidOffset, tidOffset + 8).arrayBuffer());
+        if (tIdBytes.length === 8) titleId = NCCHReader.bytesToHex(tIdBytes, false);
+      }
+    }
+
+    let contents = [];
+    try {
+      contents = await this.listContents(file, layout);
+    } catch (err) {
+      return { status: 'invalid', message: err.message || 'Invalid or truncated CIA container.' };
     }
 
     let primaryNCCH = null;
-    let isClean = false;
-    let analysisState = 'decrypt';
-    let stateExplanation = 'CIA container detected.';
+    let allClean = true;
+    let anyNeedsPatch = false;
+    let anyNeedsDecrypt = false;
+    let anyTitlekeyEncrypted = false;
+    let anyNCCH = false;
 
-    if (layout.contentOffset + 0x200 <= file.size) {
+    for (const chunk of contents) {
+      if (chunk.encrypted) {
+        anyTitlekeyEncrypted = true;
+        allClean = false;
+        continue;
+      }
+      if (chunk.size < 0x200 || chunk.offset + 0x200 > file.size) {
+        return { status: 'invalid', message: `Truncated CIA content chunk #${chunk.index}.` };
+      }
       const ncchData = new Uint8Array(
-        await file.slice(layout.contentOffset, layout.contentOffset + 0x200).arrayBuffer()
+        await file.slice(chunk.offset, chunk.offset + 0x200).arrayBuffer()
       );
       const ncchView = new DataView(ncchData.buffer, ncchData.byteOffset, ncchData.byteLength);
       if (NCCHReader.readUInt32LE(ncchView, 0x100) === NCCH_MAGIC) {
-        const ncch = NCCHReader.parseNCCHHeader(ncchData, layout.contentOffset);
-        const probe = new Uint8Array(
-          await file.slice(layout.contentOffset + 0x200, layout.contentOffset + 0x210).arrayBuffer()
-        );
-        const plain = NCCHReader.isPrintableBlock(probe);
-        isClean = ncch.noCrypto;
-        if (ncch.noCrypto) {
-          analysisState = 'clean';
-          stateExplanation = 'CIA archive is fully decrypted with NoCrypto flags active.';
-        } else if (plain) {
-          analysisState = 'patch';
-          stateExplanation = 'CIA NCCH is plaintext but missing NoCrypto. Instant header forge.';
-        } else {
-          analysisState = 'decrypt';
-          stateExplanation = 'Encrypted CIA NCCH. Forge will AES-CTR decrypt then set NoCrypto.';
+        anyNCCH = true;
+        const ncch = NCCHReader.parseNCCHHeader(ncchData, chunk.offset);
+        if (!primaryNCCH) {
+          primaryNCCH = { productCode: ncch.productCode, makerCode: ncch.makerCode, noCrypto: ncch.noCrypto };
         }
-        primaryNCCH = { productCode: ncch.productCode, makerCode: ncch.makerCode, noCrypto: ncch.noCrypto };
+        if (!ncch.noCrypto) {
+          allClean = false;
+          const plain = await NCCHReader.ncchSectionsLookPlain(file, ncch, chunk.offset);
+          if (plain) anyNeedsPatch = true;
+          else anyNeedsDecrypt = true;
+        }
       } else {
-        analysisState = 'decrypt';
-        stateExplanation =
-          'CIA content is titlekey-wrapped (no NCCH magic). Decrypt the eShop titlekey layer first.';
+        allClean = false;
+        anyTitlekeyEncrypted = true;
       }
+    }
+
+    let analysisState = 'decrypt';
+    let stateExplanation = 'CIA container detected.';
+    const isClean = anyNCCH && allClean && !anyTitlekeyEncrypted;
+
+    if (isClean) {
+      analysisState = 'clean';
+      stateExplanation = 'CIA archive is fully decrypted with NoCrypto flags active.';
+    } else if (anyTitlekeyEncrypted && !anyNCCH) {
+      analysisState = 'decrypt';
+      stateExplanation =
+        'CIA content is titlekey-wrapped (no NCCH magic). Decrypt the eShop titlekey layer first.';
+    } else if (anyNeedsDecrypt) {
+      analysisState = 'decrypt';
+      stateExplanation = 'Encrypted CIA NCCH. Forge will AES-CTR decrypt then set NoCrypto.';
+    } else if (anyNeedsPatch) {
+      analysisState = 'patch';
+      stateExplanation = 'CIA NCCH is plaintext but missing NoCrypto. Instant header forge.';
     }
 
     return {

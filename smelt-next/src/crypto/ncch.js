@@ -100,6 +100,7 @@ export class NCCHReader {
 
   static async ncchSectionsLookPlain(file, ncch, ncchOffset) {
     const fileSize = file.size;
+    let verifiedCount = 0;
 
     if (ncch.exHeaderSize > 0) {
       const hashLen = Math.min(ncch.exHeaderHashLen || 0x400, 0x400);
@@ -107,7 +108,10 @@ export class NCCHReader {
       const exHdrBuf = await file.slice(ncchOffset + 0x200, ncchOffset + 0x200 + hashLen).arrayBuffer();
       const probe = new Uint8Array(exHdrBuf, 0, Math.min(16, exHdrBuf.byteLength));
       if (!this.isPrintableBlock(probe)) return false;
-      if (!(await this.sha256Matches(exHdrBuf, ncch.exHeaderHash))) return false;
+      if (ncch.exHeaderHash && ncch.exHeaderHash.some((b) => b !== 0)) {
+        if (!(await this.sha256Matches(exHdrBuf, ncch.exHeaderHash))) return false;
+        verifiedCount++;
+      }
     }
 
     if (ncch.exeFsSize > 0) {
@@ -120,7 +124,32 @@ export class NCCHReader {
       if (ncch.exeFsHashRegionSize > 0) {
         if (exeFsStart + ncch.exeFsHashRegionSize > fileSize) return false;
         const hashBuf = await file.slice(exeFsStart, exeFsStart + ncch.exeFsHashRegionSize).arrayBuffer();
-        if (!(await this.sha256Matches(hashBuf, ncch.exeFsSuperblockHash))) return false;
+        if (ncch.exeFsSuperblockHash && ncch.exeFsSuperblockHash.some((b) => b !== 0)) {
+          if (!(await this.sha256Matches(hashBuf, ncch.exeFsSuperblockHash))) return false;
+          verifiedCount++;
+        }
+      }
+      const payloadMax = ncch.exeFsSize - 0x200;
+      for (let i = 0; i < 10; i++) {
+        const base = i * 16;
+        if (probe[base] === 0) continue;
+        const dv = new DataView(probe.buffer, probe.byteOffset + base, 16);
+        const entryOffset = dv.getUint32(8, true);
+        const entrySize = dv.getUint32(12, true);
+        if (entrySize === 0) continue;
+        if (entryOffset + entrySize > payloadMax || exeFsStart + 0x200 + entryOffset + entrySize > fileSize) {
+          return false;
+        }
+        const hashOffset = 0x200 - (i + 1) * 0x20;
+        const expectedHash = probe.slice(hashOffset, hashOffset + 0x20);
+        if (expectedHash.some((b) => b !== 0)) {
+          const entryBuf = await file.slice(
+            exeFsStart + 0x200 + entryOffset,
+            exeFsStart + 0x200 + entryOffset + entrySize
+          ).arrayBuffer();
+          if (!(await this.sha256Matches(entryBuf, expectedHash))) return false;
+          verifiedCount++;
+        }
       }
     }
 
@@ -134,11 +163,14 @@ export class NCCHReader {
       if (ncch.romFsHashRegionSize > 0) {
         if (romFsStart + ncch.romFsHashRegionSize > fileSize) return false;
         const hashBuf = await file.slice(romFsStart, romFsStart + ncch.romFsHashRegionSize).arrayBuffer();
-        if (!(await this.sha256Matches(hashBuf, ncch.romFsSuperblockHash))) return false;
+        if (ncch.romFsSuperblockHash && ncch.romFsSuperblockHash.some((b) => b !== 0)) {
+          if (!(await this.sha256Matches(hashBuf, ncch.romFsSuperblockHash))) return false;
+          verifiedCount++;
+        }
       }
     }
 
-    return true;
+    return verifiedCount > 0;
   }
 
   static parseFlags(flagBytes, ncchVersion = 0) {
@@ -271,22 +303,12 @@ export class NCCHReader {
       }
       const prev = sections[sections.length - 1];
       const prevEnd = prev.offset + prev.size;
-      if (sec.offset >= prevEnd) {
-        sections.push(sec);
-        continue;
+      if (sec.offset < prevEnd) {
+        throw new Error(
+          `Overlapping NCCH sections (${prev.kind} ends at 0x${prevEnd.toString(16)}, ${sec.kind} starts at 0x${sec.offset.toString(16)}).`
+        );
       }
-      if (sec.offset + sec.size <= prevEnd) continue;
-      const trim = prevEnd - sec.offset;
-      const trimmed = {
-        ...sec,
-        offset: prevEnd,
-        size: sec.size - trim,
-        sectionOffsetBytes: sec.sectionOffsetBytes + trim
-      };
-      if (trimmed.splitAt != null) {
-        trimmed.splitAt = Math.max(0, trimmed.splitAt - trim);
-      }
-      sections.push(trimmed);
+      sections.push(sec);
     }
 
     return sections;
@@ -734,6 +756,9 @@ export class NCCHReader {
 
   static async patchAllPartitions(file, onProgress = () => {}, log = null) {
     const partitions = await this.listNCCHPartitions(file);
+    if (!partitions.length) {
+      throw new Error('No valid NCCH partitions found in container.');
+    }
     const allPatches = [];
     let patchedCount = 0;
     let decryptedAny = false;

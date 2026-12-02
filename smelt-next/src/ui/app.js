@@ -329,22 +329,22 @@ class SmeltNextApplication {
         this.bus.emit('log', { level: LOG_LEVEL.INFO, text: `Queued ${files.length} ROM file(s).` });
         processIngestedFiles();
       } else if (anim && viewDropzone && viewQueue) {
-        // In Dropzone mode: trigger realistic cartridge insertion animation
+        // Enqueue immediately so a second drop during animation never discards the first selection
+        processIngestedFiles();
+
+        // Trigger realistic cartridge insertion animation and delay only the view swap
         this.cancelCartridgeInsertion();
         anim.classList.remove('animate');
         void anim.offsetWidth; // Force reflow
         anim.classList.add('animate');
 
-        // Mid-animation (~1.75s) swap views
         const swapTimer = setTimeout(() => {
           viewDropzone.classList.remove('active');
           viewQueue.classList.add('active');
         }, 1750);
 
-        // After animation completes (2.7s), process files
         const doneTimer = setTimeout(() => {
           anim.classList.remove('animate');
-          processIngestedFiles();
         }, 2700);
 
         this._insertionTimers = [swapTimer, doneTimer];
