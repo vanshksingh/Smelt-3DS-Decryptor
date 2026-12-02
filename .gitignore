@@ -12,6 +12,10 @@ Build/*.app
 Build/*.icns
 Build/*.iconset
 Build/Smelt*
+legacy/Build/*.app
+legacy/Build/*.icns
+legacy/Build/*.iconset
+legacy/Build/Smelt*
 
 # Test directories and local scratchpads
 scratch/
