@@ -1,5 +1,5 @@
 {
-  "name": "Smelt Next — In-Browser 3DS ROM Forge",
+  "name": "Smelt Next - In-Browser 3DS ROM Forge",
   "short_name": "Smelt Next",
   "description": "High-performance, zero-upload 3DS ROM decryptor and patcher powered by local hardware acceleration.",
   "start_url": "./index.html",
